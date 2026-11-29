@@ -1,5 +1,4 @@
 import {
-  Monitor,
   Wifi,
   WifiOff,
   Users,
@@ -23,25 +22,35 @@ export default function Header({
     <header className="header">
       <div className="header-inner">
         {/* BRAND */}
+
         <div className="header-brand">
           <div className="brand-icon">
-            <Monitor size={23} />
+            <img
+              src={`${import.meta.env.BASE_URL}logo.png`}
+              alt="Syndro Logo"
+              onError={(event) => {
+                event.currentTarget.style.display = "none";
+              }}
+            />
           </div>
 
-          <div>
-            <h2>ShareRoom</h2>
-            <span>Local Network Sharing</span>
+          <div className="brand-content">
+            <h2>Syndro</h2>
+            <span>Drop Files, Zero Cables.</span>
           </div>
         </div>
 
         {/* HEADER ACTIONS */}
+
         <div className="header-actions">
           {/* DEVICE DROPDOWN */}
+
           {joined && devices.length > 0 && (
             <div className="header-device-dropdown">
               <details>
                 <summary className="header-device-button">
                   <Users size={17} />
+
                   <span>Devices</span>
 
                   <span className="header-device-count">{deviceCount}</span>
@@ -50,12 +59,16 @@ export default function Header({
                 </summary>
 
                 <div className="header-device-menu">
+                  {/* DROPDOWN TITLE */}
+
                   <div className="header-device-menu-title">
                     <div>
                       <h3>Connected Devices</h3>
                       <p>{deviceCount} devices online</p>
                     </div>
                   </div>
+
+                  {/* DEVICE LIST */}
 
                   <div className="header-device-list">
                     {devices.map((device) => {
@@ -66,9 +79,13 @@ export default function Header({
                           className="header-device-item"
                           key={device.deviceId}
                         >
+                          {/* AVATAR */}
+
                           <div className="header-device-avatar">
                             <CircleUserRound size={21} />
                           </div>
+
+                          {/* DEVICE INFO */}
 
                           <div className="header-device-info">
                             <strong>{device.deviceName}</strong>
@@ -88,6 +105,7 @@ export default function Header({
                           </div>
 
                           {/* REMOVE DEVICE */}
+
                           {isCurrentHost &&
                             !device.isHost &&
                             !isCurrentDevice && (
@@ -99,10 +117,13 @@ export default function Header({
                                 disabled={!device.online}
                                 title="Remove Device"
                                 aria-label={`Remove ${device.deviceName}`}
+                                type="button"
                               >
                                 <LogOut size={15} />
                               </button>
                             )}
+
+                          {/* ONLINE STATUS */}
 
                           <span
                             className={
@@ -121,6 +142,7 @@ export default function Header({
           )}
 
           {/* CONNECTION STATUS */}
+
           <div
             className={`connection-status ${connected ? "online" : "offline"}`}
           >
@@ -129,7 +151,8 @@ export default function Header({
             <span>{connected ? "Connected" : "Disconnected"}</span>
           </div>
 
-          {/* LEAVE ROOM BUTTON */}
+          {/* LEAVE ROOM */}
+
           {joined && (
             <button
               className="header-leave-button"

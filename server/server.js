@@ -4,10 +4,9 @@ require("dotenv").config();
 const express = require("express");
 const http = require("http");
 const cors = require("cors");
+const { Server } = require("socket.io");
 const fs = require("fs");
 const path = require("path");
-
-const { Server } = require("socket.io");
 
 const connectDB = require("./config/db");
 
@@ -17,23 +16,50 @@ const File = require("./models/File");
 const roomRoutes = require("./routes/roomRoutes");
 const fileRoutes = require("./routes/fileRoutes");
 
+// =====================================
+// APP INITIALIZATION
+// =====================================
+
 const app = express();
 const server = http.createServer(app);
 
-const allowedOrigins = process.env.CLIENT_URL
-    ? process.env.CLIENT_URL.split(",").map((url) => url.trim())
-    : ["http://localhost:5173"];
+// =====================================
+// CORS CONFIGURATION
+// =====================================
 
-app.use(
-    cors({
-        origin: allowedOrigins,
-        methods: ["GET", "POST", "PUT", "DELETE"],
-        credentials: true,
-    })
-);
+const allowedOrigins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://10.32.252.146:5173",
+    "https://p-sujithkumar-dev.github.io",
+    ...(process.env.CLIENT_URL || "")
+        .split(",")
+        .map((url) => url.trim())
+        .filter(Boolean),
+];
+
+const corsOptions = {
+    origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        console.log("Blocked CORS origin:", origin);
+        return callback(new Error("Not allowed by CORS"));
+    },
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    credentials: true,
+};
+
+app.use(cors(corsOptions));
+app.options(/.*/, cors(corsOptions));
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// =====================================
+// SOCKET.IO CONFIGURATION
+// =====================================
 
 const io = new Server(server, {
     cors: {
@@ -41,23 +67,59 @@ const io = new Server(server, {
         methods: ["GET", "POST"],
         credentials: true,
     },
+    transports: ["polling", "websocket"],
 });
+
+// =====================================
+// GLOBAL ROOM STATE
+// =====================================
 
 const roomStates = new Map();
 
+// =====================================
+// APP SETTINGS
+// =====================================
+
+app.set("io", io);
 app.set("roomStates", roomStates);
 
-// --------------------------------------------------
-// ROOM HELPERS
-// --------------------------------------------------
+// =====================================
+// DATABASE CONNECTION
+// =====================================
+
+connectDB()
+    .then(() => {
+        console.log("MongoDB connected successfully");
+    })
+    .catch((error) => {
+        console.error("MongoDB connection error:", error.message);
+    });
+
+// =====================================
+// API ROUTES
+// =====================================
+
+app.get("/", (req, res) => {
+    res.json({
+        success: true,
+        message: "Syndro Server Running",
+    });
+});
+
+app.use("/api/rooms", roomRoutes);
+app.use("/api/files", fileRoutes);
+
+// =====================================
+// ROOM STATE HELPER
+// =====================================
 
 function getRoomState(roomId) {
     if (!roomStates.has(roomId)) {
         roomStates.set(roomId, {
             devices: [],
             hostDeviceId: null,
-            removedDevices: [],
-            requests: [],
+            removedDevices: new Set(),
+            requests: new Map(),
             closing: false,
         });
     }
@@ -65,13 +127,23 @@ function getRoomState(roomId) {
     return roomStates.get(roomId);
 }
 
-function getOnlineDevices(roomId) {
+// =====================================
+// GET DEVICE BY SOCKET
+// =====================================
+
+function getDeviceBySocket(roomId, socketId) {
     const state = roomStates.get(roomId);
 
-    if (!state) return [];
+    if (!state) return null;
 
-    return state.devices;
+    return state.devices.find(
+        (device) => device.socketId === socketId
+    );
 }
+
+// =====================================
+// BROADCAST DEVICE LIST
+// =====================================
 
 function broadcastDevices(roomId) {
     const state = roomStates.get(roomId);
@@ -88,262 +160,172 @@ function broadcastDevices(roomId) {
     io.to(roomId).emit("device-count", devices.length);
 }
 
-function getDeviceBySocket(state, socketId) {
-    return state.devices.find(
-        (device) => device.socketId === socketId
+// =====================================
+// HOST NOTIFICATION
+// =====================================
+
+function notifyHost(roomId, event, data) {
+    const state = roomStates.get(roomId);
+
+    if (!state) return;
+
+    const host = state.devices.find(
+        (device) => device.deviceId === state.hostDeviceId
     );
+
+    if (host) {
+        io.to(host.socketId).emit(event, data);
+    }
 }
 
-// --------------------------------------------------
+// =====================================
 // HOST TRANSFER
-// --------------------------------------------------
+// =====================================
 
 function transferHost(roomId) {
     const state = roomStates.get(roomId);
 
-    if (!state || state.devices.length === 0) {
-        return;
-    }
+    if (!state || state.devices.length === 0) return;
 
     const newHost = state.devices[0];
 
     state.hostDeviceId = newHost.deviceId;
 
     io.to(roomId).emit("host-changed", {
-        hostDeviceId: newHost.deviceId,
-        hostName: newHost.deviceName,
+        deviceId: newHost.deviceId,
+        deviceName: newHost.deviceName,
     });
 
     broadcastDevices(roomId);
 }
 
-// --------------------------------------------------
-// NOTIFY HOST
-// --------------------------------------------------
-
-function notifyHost(roomId) {
-    const state = roomStates.get(roomId);
-
-    if (!state || !state.hostDeviceId) return;
-
-    const host = state.devices.find(
-        (device) => device.deviceId === state.hostDeviceId
-    );
-
-    if (!host) return;
-
-    const hostSocket = io.sockets.sockets.get(host.socketId);
-
-    if (hostSocket) {
-        hostSocket.emit("device-approval-request", {
-            requests: state.requests,
-        });
-    }
-}
-
-// --------------------------------------------------
-// DELETE ROOM COMPLETELY
-// Only called when the LAST member leaves
-// --------------------------------------------------
+// =====================================
+// DELETE COMPLETE ROOM
+// =====================================
 
 async function deleteRoomCompletely(roomId) {
     const state = roomStates.get(roomId);
 
-    if (!state || state.closing) return;
-
-    state.closing = true;
+    if (state && state.devices.length > 0) return;
 
     try {
-        console.log(`Deleting empty room: ${roomId}`);
+        const files = await File.find({ roomId });
 
-        // Disconnect pending approval sockets
-        for (const request of state.requests) {
-            const pendingSocket = io.sockets.sockets.get(
-                request.socketId
+        const uploadDir = path.join(__dirname, "uploads");
+
+        for (const file of files) {
+            const filePath = path.join(
+                uploadDir,
+                path.basename(file.storedName)
             );
-
-            if (pendingSocket) {
-                pendingSocket.emit("room-closed", {
-                    message: "This room has been closed.",
-                });
-
-                pendingSocket.leave(roomId);
-            }
-        }
-
-        // Get all files belonging to this room
-        const roomFiles = await File.find({ roomId });
-
-        const uploadDirectory = path.join(__dirname, "uploads");
-
-        // Delete uploaded files from disk
-        for (const file of roomFiles) {
-            const storedName = path.basename(file.storedName);
-            const filePath = path.join(uploadDirectory, storedName);
 
             try {
                 await fs.promises.unlink(filePath);
             } catch (error) {
-                if (error.code !== "ENOENT") {
-                    console.error("File deletion error:", error.message);
-                }
+                if (error.code !== "ENOENT") throw error;
             }
         }
 
-        // Delete file records from MongoDB
         await File.deleteMany({ roomId });
-
-        // Delete room record from MongoDB
         await Room.deleteOne({ roomId });
 
-        // Notify connected clients
-        io.to(roomId).emit("room-closed", {
-            message: "Room has been closed.",
-        });
-
-        // Remove socket room membership
-        const sockets = await io.in(roomId).fetchSockets();
-
-        for (const socket of sockets) {
-            socket.leave(roomId);
-        }
-
-        // Remove in-memory room state
         roomStates.delete(roomId);
 
-        console.log(`Room ${roomId} deleted successfully`);
+        console.log(`Room ${roomId} deleted completely`);
     } catch (error) {
         console.error("Room cleanup error:", error);
-
-        // Allow cleanup to be retried if it failed
-        state.closing = false;
     }
 }
 
-// --------------------------------------------------
+// =====================================
 // REMOVE SOCKET FROM ROOM
-// --------------------------------------------------
+// =====================================
 
-async function removeSocketFromRoom(socket, reason = "leave") {
-    const roomId = socket.data.roomId;
-    const deviceId = socket.data.deviceId;
-
-    if (!roomId || !deviceId) return;
-
+function removeSocketFromRoom(socket, roomId, intentional = false) {
     const state = roomStates.get(roomId);
 
-    if (!state || state.closing) return;
+    if (!state) return;
 
-    // Remove pending request if it exists
-    state.requests = state.requests.filter(
-        (request) => request.deviceId !== deviceId
-    );
+    const device = getDeviceBySocket(roomId, socket.id);
 
-    const device = state.devices.find(
-        (item) => item.deviceId === deviceId
-    );
-
-    if (!device) {
-        socket.leave(roomId);
-        socket.data.roomId = null;
-        socket.data.deviceId = null;
-
-        notifyHost(roomId);
-        return;
-    }
-
-    const wasHost = state.hostDeviceId === deviceId;
+    if (!device) return;
 
     state.devices = state.devices.filter(
-        (item) => item.deviceId !== deviceId
+        (item) => item.socketId !== socket.id
     );
 
     socket.leave(roomId);
 
-    socket.data.roomId = null;
-    socket.data.deviceId = null;
-
-    // Notify remaining members
-    io.to(roomId).emit("device-removed", {
-        deviceId,
-        deviceName: device.deviceName,
-        reason,
-    });
-
-    // LAST MEMBER LEFT
-    if (state.devices.length === 0) {
-        await deleteRoomCompletely(roomId);
-        return;
+    if (device.deviceId === state.hostDeviceId) {
+        if (state.devices.length > 0) {
+            transferHost(roomId);
+        } else {
+            state.hostDeviceId = null;
+        }
     }
 
-    // Transfer host if the host leaves
-    if (wasHost) {
-        transferHost(roomId);
-    } else {
-        broadcastDevices(roomId);
-    }
+    broadcastDevices(roomId);
 
-    notifyHost(roomId);
+    console.log(`${device.deviceName} left room ${roomId}`);
+
+    if (intentional && state.devices.length === 0) {
+        deleteRoomCompletely(roomId);
+    }
 }
 
-// --------------------------------------------------
-// JOIN ROOM
-// --------------------------------------------------
+// =====================================
+// SOCKET CONNECTION
+// =====================================
 
 io.on("connection", (socket) => {
-    console.log("Device connected:", socket.id);
+    console.log("Socket connected:", socket.id);
+
+    // =================================
+    // JOIN ROOM
+    // =================================
 
     socket.on("join-room", async (data) => {
         try {
-            const cleanRoomId = String(data.roomId || "")
-                .trim()
-                .toUpperCase();
+            const roomId = (
+                typeof data === "string"
+                    ? data
+                    : data?.roomId
+            )?.trim().toUpperCase();
 
-            const deviceId = String(data.deviceId || "").trim();
+            const deviceId =
+                typeof data === "object"
+                    ? data?.deviceId
+                    : null;
 
-            const deviceName = String(
-                data.deviceName || "Unknown Device"
-            ).trim();
+            const deviceName =
+                typeof data === "object"
+                    ? data?.deviceName
+                    : "Unknown Device";
 
-            if (!cleanRoomId || !deviceId) {
+            if (!roomId || !deviceId) {
                 socket.emit("room-error", {
-                    message: "Invalid room details.",
+                    message: "Invalid room or device information",
                 });
                 return;
             }
 
             const room = await Room.findOne({
-                roomId: cleanRoomId,
+                roomId,
+                active: true,
             });
 
             if (!room) {
                 socket.emit("room-error", {
-                    message: "Room not found.",
+                    message: "Room not found or inactive",
                 });
                 return;
             }
 
-            const state = getRoomState(cleanRoomId);
+            const state = getRoomState(roomId);
 
             if (state.closing) {
                 socket.emit("room-error", {
-                    message: "Room is being closed. Try again later.",
-                });
-                return;
-            }
-
-            // Avoid joining another room without leaving the old one
-            if (
-                socket.data.roomId &&
-                socket.data.roomId !== cleanRoomId
-            ) {
-                await removeSocketFromRoom(socket, "switch-room");
-            }
-
-            // Check whether device was removed earlier
-            if (state.removedDevices.includes(deviceId)) {
-                socket.emit("room-error", {
-                    message: "You have been removed from this room.",
+                    message: "Room is currently closing",
                 });
                 return;
             }
@@ -354,303 +336,339 @@ io.on("connection", (socket) => {
             );
 
             if (existingDevice) {
-                const oldSocket = io.sockets.sockets.get(
-                    existingDevice.socketId
-                );
+                const previousSocketId = existingDevice.socketId;
 
-                if (oldSocket && oldSocket.id !== socket.id) {
-                    oldSocket.leave(cleanRoomId);
-                    oldSocket.data.roomId = null;
-                    oldSocket.data.deviceId = null;
+                if (previousSocketId !== socket.id) {
+                    const previousSocket =
+                        io.sockets.sockets.get(previousSocketId);
+
+                    if (previousSocket) {
+                        previousSocket.leave(roomId);
+                    }
+
+                    existingDevice.socketId = socket.id;
                 }
 
-                existingDevice.socketId = socket.id;
-                existingDevice.deviceName = deviceName;
-
-                socket.data.roomId = cleanRoomId;
-                socket.data.deviceId = deviceId;
-
-                socket.join(cleanRoomId);
+                socket.join(roomId);
 
                 socket.emit("room-joined", {
-                    roomId: cleanRoomId,
-                    roomName: room.roomName || "My Shared Room",
+                    roomId,
+                    roomName: room.roomName,
+                    deviceId,
+                    isHost: deviceId === state.hostDeviceId,
+                });
+
+                broadcastDevices(roomId);
+                return;
+            }
+
+            // Removed device needs approval
+            if (state.removedDevices.has(deviceId)) {
+                state.requests.set(deviceId, {
+                    socketId: socket.id,
                     deviceId,
                     deviceName,
                 });
 
-                broadcastDevices(cleanRoomId);
+                notifyHost(roomId, "approval-pending", {
+                    deviceId,
+                    deviceName,
+                });
+
+                socket.emit("device-approval-request", {
+                    roomId,
+                    message: "Host approval required",
+                });
+
                 return;
             }
 
-            // First member becomes host
+            // First device becomes host
             if (state.devices.length === 0) {
-                state.devices.push({
-                    deviceId,
-                    deviceName,
-                    socketId: socket.id,
-                });
-
                 state.hostDeviceId = deviceId;
-
-                socket.data.roomId = cleanRoomId;
-                socket.data.deviceId = deviceId;
-
-                socket.join(cleanRoomId);
-
-                socket.emit("room-joined", {
-                    roomId: cleanRoomId,
-                    roomName: room.roomName || "My Shared Room",
-                    deviceId,
-                    deviceName,
-                });
-
-                broadcastDevices(cleanRoomId);
-                return;
             }
 
-            // New device waits for host approval
-            const alreadyRequested = state.requests.some(
-                (request) => request.deviceId === deviceId
-            );
-
-            if (!alreadyRequested) {
-                state.requests.push({
-                    deviceId,
-                    deviceName,
-                    socketId: socket.id,
-                });
-            }
-
-            socket.data.roomId = cleanRoomId;
-            socket.data.deviceId = deviceId;
-
-            socket.emit("approval-pending", {
-                message: "Waiting for host approval.",
+            state.devices.push({
+                deviceId,
+                deviceName,
+                socketId: socket.id,
+                joinedAt: new Date(),
             });
 
-            notifyHost(cleanRoomId);
+            socket.join(roomId);
+
+            socket.emit("room-joined", {
+                roomId,
+                roomName: room.roomName,
+                deviceId,
+                isHost: deviceId === state.hostDeviceId,
+            });
+
+            broadcastDevices(roomId);
+
+            console.log(`${deviceName} joined room ${roomId}`);
         } catch (error) {
             console.error("Join room error:", error);
 
             socket.emit("room-error", {
-                message: "Unable to join room.",
+                message: "Unable to join room",
             });
         }
     });
 
-    // ------------------------------------------------
+    // =================================
+    // DEVICE APPROVAL REQUEST
+    // =================================
+
+    socket.on("device-approval-request", (data) => {
+        try {
+            const { roomId, deviceId, deviceName } = data || {};
+
+            if (!roomId || !deviceId) return;
+
+            const state = roomStates.get(roomId);
+
+            if (!state || !state.removedDevices.has(deviceId)) return;
+
+            state.requests.set(deviceId, {
+                socketId: socket.id,
+                deviceId,
+                deviceName: deviceName || "Unknown Device",
+            });
+
+            notifyHost(roomId, "approval-pending", {
+                deviceId,
+                deviceName: deviceName || "Unknown Device",
+            });
+        } catch (error) {
+            console.error("Approval request error:", error);
+        }
+    });
+
+    // =================================
     // APPROVE DEVICE
-    // ------------------------------------------------
+    // =================================
 
     socket.on("approve-device", async (data) => {
         try {
-            const roomId = socket.data.roomId;
+            const { roomId, deviceId } = data || {};
+
             const state = roomStates.get(roomId);
 
-            if (!state || state.closing) return;
+            if (!state) return;
 
-            const host = getDeviceBySocket(state, socket.id);
+            const host = getDeviceBySocket(roomId, socket.id);
 
-            if (!host || state.hostDeviceId !== host.deviceId) {
+            if (!host || host.deviceId !== state.hostDeviceId) {
                 socket.emit("host-action-error", {
-                    message: "Only the host can approve devices.",
+                    message: "Only the host can approve devices",
                 });
                 return;
             }
 
-            const request = state.requests.find(
-                (item) => item.deviceId === data.deviceId
-            );
+            const request = state.requests.get(deviceId);
 
             if (!request) return;
 
-            const pendingSocket = io.sockets.sockets.get(
+            const targetSocket = io.sockets.sockets.get(
                 request.socketId
             );
 
-            if (!pendingSocket || !pendingSocket.connected) {
-                state.requests = state.requests.filter(
-                    (item) => item.deviceId !== data.deviceId
-                );
-
-                notifyHost(roomId);
+            if (!targetSocket) {
+                state.requests.delete(deviceId);
                 return;
             }
 
-            state.requests = state.requests.filter(
-                (item) => item.deviceId !== data.deviceId
-            );
-
             const room = await Room.findOne({ roomId });
 
-            if (!room || state.closing) return;
+            state.removedDevices.delete(deviceId);
+            state.requests.delete(deviceId);
 
             state.devices.push({
-                deviceId: request.deviceId,
+                deviceId,
                 deviceName: request.deviceName,
                 socketId: request.socketId,
+                joinedAt: new Date(),
             });
 
-            pendingSocket.join(roomId);
+            targetSocket.join(roomId);
 
-            pendingSocket.emit("approval-granted", {
-                message: "Your request has been approved.",
-            });
-
-            pendingSocket.emit("room-joined", {
+            targetSocket.emit("approval-granted", {
                 roomId,
-                roomName: room.roomName || "My Shared Room",
-                deviceId: request.deviceId,
-                deviceName: request.deviceName,
+                deviceId,
+                roomName: room?.roomName || "Shared Room",
+            });
+
+            targetSocket.emit("room-joined", {
+                roomId,
+                deviceId,
+                isHost: false,
             });
 
             broadcastDevices(roomId);
-            notifyHost(roomId);
+
+            console.log(`Device ${deviceId} approved in ${roomId}`);
         } catch (error) {
             console.error("Approve device error:", error);
         }
     });
 
-    // ------------------------------------------------
+    // =================================
     // REJECT DEVICE
-    // ------------------------------------------------
+    // =================================
 
     socket.on("reject-device", (data) => {
-        const roomId = socket.data.roomId;
-        const state = roomStates.get(roomId);
+        try {
+            const { roomId, deviceId } = data || {};
 
-        if (!state || state.closing) return;
+            const state = roomStates.get(roomId);
 
-        const host = getDeviceBySocket(state, socket.id);
+            if (!state) return;
 
-        if (!host || state.hostDeviceId !== host.deviceId) return;
+            const host = getDeviceBySocket(roomId, socket.id);
 
-        const request = state.requests.find(
-            (item) => item.deviceId === data.deviceId
-        );
+            if (!host || host.deviceId !== state.hostDeviceId) {
+                socket.emit("host-action-error", {
+                    message: "Only the host can reject devices",
+                });
+                return;
+            }
 
-        if (!request) return;
+            const request = state.requests.get(deviceId);
 
-        const pendingSocket = io.sockets.sockets.get(
-            request.socketId
-        );
+            if (!request) return;
 
-        if (pendingSocket) {
-            pendingSocket.emit("approval-rejected", {
-                message: "Your request was rejected.",
-            });
-
-            pendingSocket.data.roomId = null;
-            pendingSocket.data.deviceId = null;
-        }
-
-        state.requests = state.requests.filter(
-            (item) => item.deviceId !== data.deviceId
-        );
-
-        notifyHost(roomId);
-    });
-
-    // ------------------------------------------------
-    // HOST REMOVE DEVICE
-    // ------------------------------------------------
-
-    socket.on("host-remove-device", async (data) => {
-        const roomId = socket.data.roomId;
-        const state = roomStates.get(roomId);
-
-        if (!state || state.closing) return;
-
-        const host = getDeviceBySocket(state, socket.id);
-
-        if (!host || state.hostDeviceId !== host.deviceId) {
-            socket.emit("host-action-error", {
-                message: "Only the host can remove devices.",
-            });
-            return;
-        }
-
-        const target = state.devices.find(
-            (device) => device.deviceId === data.deviceId
-        );
-
-        if (!target || target.deviceId === state.hostDeviceId) return;
-
-        state.removedDevices.push(target.deviceId);
-
-        const targetSocket = io.sockets.sockets.get(
-            target.socketId
-        );
-
-        if (targetSocket) {
-            targetSocket.emit("device-removed", {
-                deviceId: target.deviceId,
-                message: "You have been removed from this room.",
-            });
-
-            await removeSocketFromRoom(targetSocket, "removed");
-        } else {
-            state.devices = state.devices.filter(
-                (device) => device.deviceId !== target.deviceId
+            const targetSocket = io.sockets.sockets.get(
+                request.socketId
             );
 
-            broadcastDevices(roomId);
+            if (targetSocket) {
+                targetSocket.emit("approval-rejected", {
+                    message: "Host rejected your request",
+                });
+            }
+
+            state.requests.delete(deviceId);
+
+            console.log(`Device ${deviceId} rejected from ${roomId}`);
+        } catch (error) {
+            console.error("Reject device error:", error);
         }
     });
 
-    // ------------------------------------------------
+    // =================================
+    // HOST REMOVE DEVICE
+    // =================================
+
+    socket.on("host-remove-device", (data) => {
+        try {
+            const { roomId, deviceId } = data || {};
+
+            const state = roomStates.get(roomId);
+
+            if (!state) return;
+
+            const host = getDeviceBySocket(roomId, socket.id);
+
+            if (!host || host.deviceId !== state.hostDeviceId) {
+                socket.emit("host-action-error", {
+                    message: "Only the host can remove devices",
+                });
+                return;
+            }
+
+            if (deviceId === state.hostDeviceId) {
+                socket.emit("host-action-error", {
+                    message: "Host cannot remove themselves",
+                });
+                return;
+            }
+
+            const target = state.devices.find(
+                (device) => device.deviceId === deviceId
+            );
+
+            if (!target) return;
+
+            state.removedDevices.add(deviceId);
+
+            state.devices = state.devices.filter(
+                (device) => device.deviceId !== deviceId
+            );
+
+            const targetSocket = io.sockets.sockets.get(
+                target.socketId
+            );
+
+            if (targetSocket) {
+                targetSocket.emit("device-removed", {
+                    roomId,
+                    message: "Host removed you from this room",
+                });
+
+                targetSocket.leave(roomId);
+            }
+
+            broadcastDevices(roomId);
+
+            console.log(`Device ${deviceId} removed from ${roomId}`);
+        } catch (error) {
+            console.error("Remove device error:", error);
+        }
+    });
+
+    // =================================
     // LEAVE ROOM
-    // ------------------------------------------------
+    // =================================
 
-    socket.on("leave-room", async () => {
-        await removeSocketFromRoom(socket, "leave");
+    socket.on("leave-room", (data) => {
+        try {
+            const roomId = (
+                typeof data === "string"
+                    ? data
+                    : data?.roomId
+            )?.trim().toUpperCase();
+
+            if (!roomId) return;
+
+            removeSocketFromRoom(socket, roomId, true);
+        } catch (error) {
+            console.error("Leave room error:", error);
+        }
     });
 
-    // ------------------------------------------------
+    // =================================
     // DISCONNECT
-    // ------------------------------------------------
+    // =================================
 
-    socket.on("disconnect", async () => {
-        console.log("Device disconnected:", socket.id);
+    socket.on("disconnect", () => {
+        console.log("Socket disconnected:", socket.id);
 
-        await removeSocketFromRoom(socket, "disconnect");
+        for (const [roomId] of roomStates.entries()) {
+            const device = getDeviceBySocket(roomId, socket.id);
+
+            if (!device) continue;
+
+            removeSocketFromRoom(socket, roomId, false);
+
+            console.log(
+                `${device.deviceName} disconnected from ${roomId}`
+            );
+        }
     });
 });
 
-// --------------------------------------------------
-// API ROUTES
-// --------------------------------------------------
-
-app.use("/api/rooms", roomRoutes);
-app.use("/api/files", fileRoutes);
-
-app.get("/", (req, res) => {
-    res.json({
-        message: "ShareRoom Server Running Successfully",
-    });
-});
-
-// --------------------------------------------------
-// ERROR HANDLER
-// --------------------------------------------------
-
-app.use((error, req, res, next) => {
-    console.error("Server error:", error);
-
-    res.status(500).json({
-        message: "Internal Server Error",
-    });
-});
-
-// --------------------------------------------------
-// START SERVER
-// --------------------------------------------------
+// =====================================
+// SERVER START
+// =====================================
 
 const PORT = process.env.PORT || 5000;
 
-connectDB().then(() => {
-    server.listen(PORT, "0.0.0.0", () => {
-        console.log(`ShareRoom server running on port ${PORT}`);
-    });
+server.listen(PORT, "0.0.0.0", () => {
+    console.log("--------------------------------");
+    console.log("Syndro Server Started");
+    console.log(`Port: ${PORT}`);
+    console.log("Local network IP: 10.32.252.146");
+    console.log("CORS enabled");
+    console.log("--------------------------------");
 });

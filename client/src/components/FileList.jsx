@@ -18,14 +18,25 @@ import {
 
 import { API_URL } from "../config";
 
+// =====================================
+// FORMAT FILE SIZE
+// =====================================
+
 function formatSize(bytes) {
   if (!bytes) return "0 Bytes";
 
   const sizes = ["Bytes", "KB", "MB", "GB"];
-  const index = Math.floor(Math.log(bytes) / Math.log(1024));
+  const index = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+    sizes.length - 1,
+  );
 
   return (bytes / Math.pow(1024, index)).toFixed(2) + " " + sizes[index];
 }
+
+// =====================================
+// FILE ICON
+// =====================================
 
 function getIcon(type) {
   if (type?.startsWith("image/")) return FileImage;
@@ -54,6 +65,10 @@ function getIcon(type) {
 
   return File;
 }
+
+// =====================================
+// FILE CATEGORY
+// =====================================
 
 function getCategory(type) {
   if (type?.startsWith("image/")) return "images";
@@ -84,6 +99,10 @@ function getCategory(type) {
   return "others";
 }
 
+// =====================================
+// PREVIEW SUPPORT
+// =====================================
+
 function isPreviewSupported(type) {
   return (
     (type?.startsWith("image/") &&
@@ -99,6 +118,10 @@ function isPreviewSupported(type) {
   );
 }
 
+// =====================================
+// MAIN COMPONENT
+// =====================================
+
 export default function FileList({
   files = [],
   isHost = false,
@@ -110,19 +133,23 @@ export default function FileList({
   const [category, setCategory] = useState("all");
   const [sortBy, setSortBy] = useState("newest");
 
-  // DELETE STATE
-
   const [deletingId, setDeletingId] = useState(null);
   const [deleteError, setDeleteError] = useState("");
+
+  // =====================================
+  // CLOSE PREVIEW
+  // =====================================
 
   const closePreview = () => {
     setPreviewFile(null);
   };
 
+  // =====================================
   // DELETE FILE
+  // =====================================
 
   const handleDelete = async (item) => {
-    if (!isHost) return;
+    if (!isHost || deletingId) return;
 
     const confirmDelete = window.confirm(
       `Are you sure you want to delete "${item.originalName}"?`,
@@ -141,18 +168,22 @@ export default function FileList({
         },
       });
 
-      if (response.data.success) {
-        if (previewFile?._id === item._id) {
-          setPreviewFile(null);
-        }
-
-        // Socket event in App.jsx updates every connected device.
+      if (!response.data.success) {
+        throw new Error(response.data.message || "Unable to delete file");
       }
+
+      if (previewFile?._id === item._id) {
+        setPreviewFile(null);
+      }
+
+      // App.jsx receives the file-deleted socket event
+      // and updates the shared file list.
     } catch (error) {
       console.error("Delete File Error:", error);
 
       setDeleteError(
         error.response?.data?.message ||
+          error.message ||
           "Unable to delete file. Please try again.",
       );
     } finally {
@@ -160,12 +191,14 @@ export default function FileList({
     }
   };
 
+  // =====================================
   // FILTER AND SORT
+  // =====================================
 
   const filteredFiles = useMemo(() => {
     let result = [...files];
 
-    // Search
+    // SEARCH
     if (search.trim()) {
       const keyword = search.toLowerCase().trim();
 
@@ -176,12 +209,12 @@ export default function FileList({
       );
     }
 
-    // Category filter
+    // CATEGORY
     if (category !== "all") {
       result = result.filter((item) => getCategory(item.mimeType) === category);
     }
 
-    // Sorting
+    // SORT
     result.sort((a, b) => {
       switch (sortBy) {
         case "oldest":
@@ -202,6 +235,10 @@ export default function FileList({
     return result;
   }, [files, search, category, sortBy]);
 
+  // =====================================
+  // CATEGORIES
+  // =====================================
+
   const categories = [
     { label: "All Files", value: "all" },
     { label: "Images", value: "images" },
@@ -211,15 +248,25 @@ export default function FileList({
     { label: "Others", value: "others" },
   ];
 
+  // =====================================
+  // EMPTY FILES
+  // =====================================
+
   if (!files.length) {
     return (
       <div className="empty-files">
         <File size={35} />
+
         <h3>No files shared yet</h3>
+
         <p>Upload a file to start sharing.</p>
       </div>
     );
   }
+
+  // =====================================
+  // RENDER
+  // =====================================
 
   return (
     <>
@@ -327,6 +374,8 @@ export default function FileList({
                 </div>
 
                 <div className="file-actions">
+                  {/* PREVIEW */}
+
                   {previewSupported && (
                     <button
                       className="preview-button"
@@ -338,6 +387,8 @@ export default function FileList({
                     </button>
                   )}
 
+                  {/* DOWNLOAD */}
+
                   <a
                     className="download-button"
                     href={`${API_URL}/files/download/${item._id}`}
@@ -346,13 +397,13 @@ export default function FileList({
                     <Download size={19} />
                   </a>
 
-                  {/* HOST ONLY DELETE BUTTON */}
+                  {/* HOST ONLY DELETE */}
 
                   {isHost && (
                     <button
                       className="delete-file-button"
                       onClick={() => handleDelete(item)}
-                      disabled={isDeleting}
+                      disabled={isDeleting || deletingId !== null}
                       title="Delete file"
                       type="button"
                     >
@@ -371,7 +422,9 @@ export default function FileList({
       ) : (
         <div className="no-filtered-files">
           <Search size={32} />
+
           <h3>No matching files found</h3>
+
           <p>Try another search or change the filter.</p>
 
           <button
@@ -436,7 +489,6 @@ export default function FileList({
                   src={`${API_URL}/files/preview/${previewFile._id}`}
                   className="preview-video"
                   controls
-                  autoPlay
                 >
                   Your browser does not support video playback.
                 </video>

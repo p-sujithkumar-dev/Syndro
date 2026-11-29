@@ -13,8 +13,11 @@ import {
 function formatSize(bytes) {
   if (!bytes) return "0 Bytes";
 
-  const sizes = ["Bytes", "KB", "MB", "GB"];
-  const index = Math.floor(Math.log(bytes) / Math.log(1024));
+  const sizes = ["Bytes", "KB", "MB", "GB", "TB"];
+  const index = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+    sizes.length - 1,
+  );
 
   return (bytes / Math.pow(1024, index)).toFixed(2) + " " + sizes[index];
 }
@@ -31,7 +34,7 @@ export default function UploadZone({
   const handleFiles = (files) => {
     if (!files || files.length === 0 || uploading) return;
 
-    onUpload(Array.from(files));
+    onUpload?.(Array.from(files));
 
     if (inputRef.current) {
       inputRef.current.value = "";
@@ -69,7 +72,11 @@ export default function UploadZone({
         e.preventDefault();
         if (!uploading) setDragging(true);
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          setDragging(false);
+        }
+      }}
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
@@ -105,7 +112,6 @@ export default function UploadZone({
 
       <span className="upload-limit">Maximum file size: 500 MB per file</span>
 
-      {/* UPLOAD DASHBOARD */}
       {uploadItems.length > 0 && (
         <div className="upload-dashboard">
           <div className="upload-dashboard-header">
@@ -149,7 +155,6 @@ export default function UploadZone({
                 <div className="upload-file-top">
                   <div className="upload-file-name">
                     <File size={18} />
-
                     <span title={item.name}>{item.name}</span>
                   </div>
 
@@ -163,9 +168,7 @@ export default function UploadZone({
                   <div className="upload-file-track">
                     <div
                       className={`upload-file-fill ${item.status.toLowerCase()}`}
-                      style={{
-                        width: `${item.progress}%`,
-                      }}
+                      style={{ width: `${item.progress}%` }}
                     />
                   </div>
 

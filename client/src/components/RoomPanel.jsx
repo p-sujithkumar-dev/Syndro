@@ -1,11 +1,17 @@
 import { useState } from "react";
-import { Copy, Check, Plus, LogIn, DoorOpen } from "lucide-react";
+
+import { Copy, Check, Plus, LogIn, DoorOpen, Loader2 } from "lucide-react";
 
 export default function RoomPanel({ roomId, roomName, onCreate, onJoin }) {
   const [inputRoomName, setInputRoomName] = useState("");
   const [joinId, setJoinId] = useState("");
   const [creating, setCreating] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  // =====================================
+  // CREATE ROOM
+  // =====================================
 
   const handleCreate = async () => {
     if (creating) return;
@@ -14,21 +20,45 @@ export default function RoomPanel({ roomId, roomName, onCreate, onJoin }) {
 
     try {
       await onCreate(inputRoomName.trim() || "My Shared Room");
+
       setInputRoomName("");
+    } catch (error) {
+      console.error("Create Room Error:", error);
     } finally {
       setCreating(false);
     }
   };
 
-  const handleJoin = () => {
-    if (!joinId.trim()) return;
+  // =====================================
+  // JOIN ROOM
+  // =====================================
 
-    onJoin(joinId.trim().toUpperCase());
+  const handleJoin = async () => {
+    const cleanId = joinId.trim().toUpperCase();
+
+    if (!cleanId || joining) return;
+
+    setJoining(true);
+
+    try {
+      await onJoin(cleanId);
+    } catch (error) {
+      console.error("Join Room Error:", error);
+    } finally {
+      setJoining(false);
+    }
   };
 
+  // =====================================
+  // COPY ROOM ID
+  // =====================================
+
   const copyRoomId = async () => {
+    if (!roomId) return;
+
     try {
       await navigator.clipboard.writeText(roomId);
+
       setCopied(true);
 
       setTimeout(() => {
@@ -39,11 +69,16 @@ export default function RoomPanel({ roomId, roomName, onCreate, onJoin }) {
     }
   };
 
+  // =====================================
+  // RENDER
+  // =====================================
+
   return (
     <section className="room-panel">
       {!roomId ? (
         <div className="room-options">
           {/* CREATE ROOM */}
+
           <div className="room-option-card">
             <div className="room-option-icon create-icon">
               <Plus size={23} />
@@ -52,7 +87,7 @@ export default function RoomPanel({ roomId, roomName, onCreate, onJoin }) {
             <h2>Create a Room</h2>
 
             <p>
-              Create a private workspace and share files with nearby devices.
+              Create a private workspace and share files with other devices.
             </p>
 
             <input
@@ -61,19 +96,30 @@ export default function RoomPanel({ roomId, roomName, onCreate, onJoin }) {
               value={inputRoomName}
               onChange={(e) => setInputRoomName(e.target.value)}
               maxLength={40}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleCreate();
+              }}
+              disabled={creating}
             />
 
             <button
               className="create-room-btn"
               onClick={handleCreate}
               disabled={creating}
+              type="button"
             >
-              <Plus size={17} />
+              {creating ? (
+                <Loader2 size={17} className="delete-spinner" />
+              ) : (
+                <Plus size={17} />
+              )}
+
               {creating ? "Creating..." : "Create Room"}
             </button>
           </div>
 
           {/* JOIN ROOM */}
+
           <div className="room-option-card">
             <div className="room-option-icon join-icon">
               <LogIn size={23} />
@@ -92,20 +138,28 @@ export default function RoomPanel({ roomId, roomName, onCreate, onJoin }) {
                 if (e.key === "Enter") handleJoin();
               }}
               maxLength={8}
+              disabled={joining}
             />
 
             <button
               className="join-room-btn"
               onClick={handleJoin}
-              disabled={!joinId.trim()}
+              disabled={!joinId.trim() || joining}
+              type="button"
             >
-              <LogIn size={17} />
-              Join Room
+              {joining ? (
+                <Loader2 size={17} className="delete-spinner" />
+              ) : (
+                <LogIn size={17} />
+              )}
+
+              {joining ? "Joining..." : "Join Room"}
             </button>
           </div>
         </div>
       ) : (
         /* ACTIVE ROOM */
+
         <div className="active-room-card">
           <div className="active-room-info">
             <div className="active-room-icon">
@@ -121,9 +175,12 @@ export default function RoomPanel({ roomId, roomName, onCreate, onJoin }) {
             </div>
           </div>
 
+          {/* ROOM DETAILS */}
+
           <div className="room-id-box">
             <div className="room-details">
               <span>ROOM NAME</span>
+
               <strong className="room-name-text">
                 {roomName || "My Shared Room"}
               </strong>
@@ -131,17 +188,24 @@ export default function RoomPanel({ roomId, roomName, onCreate, onJoin }) {
 
             <div className="room-details">
               <span>ROOM ID</span>
+
               <strong>{roomId}</strong>
             </div>
+
+            {/* COPY BUTTON */}
 
             <button
               className="copy-room-btn"
               onClick={copyRoomId}
-              title="Copy Room ID"
+              title={copied ? "Copied" : "Copy Room ID"}
+              aria-label="Copy Room ID"
+              type="button"
             >
               {copied ? <Check size={19} /> : <Copy size={19} />}
             </button>
           </div>
+
+          {/* SHARE MESSAGE */}
 
           <p className="room-share-hint">
             {copied
