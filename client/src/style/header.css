@@ -1,0 +1,607 @@
+
+/* ========================================
+   HEADER
+======================================== */
+
+.header {
+  width: 100%;
+  position: relative;
+  z-index: 100;
+  background: #ffffff;
+  border-bottom: 1px solid #e9edf4;
+}
+
+.header-inner {
+  width: 100%;
+  max-width: 1200px;
+  min-height: 82px;
+  margin: 0 auto;
+  padding: 14px 24px;
+  box-sizing: border-box;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+/* BRAND */
+
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.brand-icon {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f0f4ff;
+  border-radius: 13px;
+  overflow: hidden;
+}
+
+.brand-icon img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+}
+
+.brand-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.brand-content h2 {
+  margin: 0;
+  color: #172033;
+  font-family: "Lexend", sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.7px;
+}
+
+.brand-content span {
+  color: #8994a8;
+  font-family: "Lexend", sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* HEADER ACTIONS */
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* DEVICE DROPDOWN */
+
+.header-device-dropdown {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.header-device-dropdown details {
+  position: relative;
+}
+
+.header-device-button {
+  min-height: 40px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  background: #ffffff;
+  border: 1px solid #e4e9f1;
+  border-radius: 10px;
+
+  color: #475569;
+  font-family: "Lexend", sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+  transition: 0.2s ease;
+}
+
+.header-device-button::-webkit-details-marker {
+  display: none;
+}
+
+.header-device-button:hover {
+  background: #f8faff;
+  border-color: #cbd5e1;
+}
+
+.header-device-count {
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
+  box-sizing: border-box;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: #eef2ff;
+  border-radius: 6px;
+  color: #4f46e5;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.header-chevron {
+  color: #94a3b8;
+  transition: transform 0.2s ease;
+}
+
+.header-device-dropdown details[open] .header-chevron {
+  transform: rotate(180deg);
+}
+
+/* DEVICE MENU */
+
+.header-device-menu {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  width: 310px;
+  max-width: calc(100vw - 24px);
+
+  background: #ffffff;
+  border: 1px solid #e8edf5;
+  border-radius: 14px;
+  box-shadow: 0 12px 35px rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+  animation: deviceMenuOpen 0.18s ease;
+}
+
+@keyframes deviceMenuOpen {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.header-device-menu-title {
+  padding: 15px 16px;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.header-device-menu-title h3 {
+  margin: 0;
+  color: #1e293b;
+  font-family: "Lexend", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.header-device-menu-title p {
+  margin: 5px 0 0;
+  color: #94a3b8;
+  font-family: "Lexend", sans-serif;
+  font-size: 11px;
+}
+
+/* DEVICE LIST */
+
+.header-device-list {
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.header-device-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.header-device-list::-webkit-scrollbar-thumb {
+  background: #dce3ed;
+  border-radius: 10px;
+}
+
+.header-device-item {
+  min-height: 64px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 9px;
+  transition: background 0.2s ease;
+}
+
+.header-device-item:hover {
+  background: #f8faff;
+}
+
+.header-device-avatar {
+  width: 37px;
+  height: 37px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #eff4ff;
+  border-radius: 10px;
+  color: #6366f1;
+}
+
+.header-device-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.header-device-info strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #334155;
+  font-family: "Lexend", sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.header-device-info span {
+  color: #94a3b8;
+  font-family: "Lexend", sans-serif;
+  font-size: 10px;
+}
+
+.header-device-info small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #d97706;
+  font-family: "Lexend", sans-serif;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+}
+
+/* REMOVE DEVICE */
+
+.header-remove-device {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff1f2;
+  border: none;
+  border-radius: 8px;
+  color: #e11d48;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.header-remove-device:hover:not(:disabled) {
+  background: #ffe4e6;
+}
+
+.header-remove-device:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ONLINE / OFFLINE DOT */
+
+.header-online-dot,
+.header-offline-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.header-online-dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px #dcfce7;
+}
+
+.header-offline-dot {
+  background: #cbd5e1;
+}
+
+/* CONNECTION STATUS */
+
+.connection-status {
+  min-height: 40px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-family: "Lexend", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.connection-status.online {
+  color: #15803d;
+  background: #f0fdf4;
+  border-color: #dcfce7;
+}
+
+.connection-status.offline {
+  color: #dc2626;
+  background: #fef2f2;
+  border-color: #fee2e2;
+}
+
+/* LEAVE BUTTON */
+
+.header-leave-button {
+  min-height: 40px;
+  padding: 0 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  background: #fff1f2;
+  border: 1px solid #ffe4e6;
+  border-radius: 10px;
+
+  color: #e11d48;
+  font-family: "Lexend", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: 0.2s ease;
+}
+
+.header-leave-button:hover {
+  background: #ffe4e6;
+  border-color: #fecdd3;
+}
+
+/* ========================================
+   TABLET - 768px
+======================================== */
+
+@media (max-width: 768px) {
+  .header-inner {
+    min-height: 76px;
+    padding: 12px 18px;
+    gap: 12px;
+  }
+
+  .header-actions {
+    gap: 7px;
+  }
+
+  .brand-content h2 {
+    font-size: 21px;
+  }
+
+  .brand-content span {
+    font-size: 10px;
+  }
+
+  .header-device-button {
+    padding: 0 9px;
+    gap: 6px;
+  }
+
+  .connection-status {
+    padding: 0 9px;
+  }
+
+  .header-leave-button {
+    padding: 0 10px;
+  }
+}
+
+/* ========================================
+   MOBILE - 520px
+======================================== */
+
+@media (max-width: 520px) {
+  .header-inner {
+    min-height: 70px;
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .header-brand {
+    gap: 8px;
+  }
+
+  .brand-icon {
+    width: 39px;
+    height: 39px;
+    border-radius: 11px;
+  }
+
+  .brand-icon img {
+    width: 29px;
+    height: 29px;
+  }
+
+  .brand-content {
+    gap: 3px;
+  }
+
+  .brand-content h2 {
+    font-size: 19px;
+  }
+
+  .brand-content span {
+    font-size: 9px;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+
+  .header-device-button {
+    min-height: 36px;
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 10px;
+  }
+
+  .header-device-button > svg:first-child {
+    width: 15px;
+    height: 15px;
+  }
+
+  .header-device-count {
+    min-width: 18px;
+    height: 18px;
+    font-size: 9px;
+  }
+
+  .header-chevron {
+    width: 12px;
+  }
+
+  .connection-status {
+    min-height: 36px;
+    width: 36px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+
+  .connection-status svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .header-leave-button {
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .header-leave-button span {
+    display: none;
+  }
+
+  .header-leave-button svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .header-device-menu {
+    right: -42px;
+    width: 290px;
+  }
+}
+
+/* ========================================
+   SMALL MOBILE - 380px
+======================================== */
+
+@media (max-width: 380px) {
+  .header-inner {
+    padding: 9px 10px;
+    gap: 5px;
+  }
+
+  .header-brand {
+    gap: 6px;
+  }
+
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .brand-icon img {
+    width: 26px;
+    height: 26px;
+  }
+
+  .brand-content h2 {
+    font-size: 17px;
+  }
+
+  .brand-content span {
+    font-size: 8px;
+  }
+
+  .header-actions {
+    gap: 4px;
+  }
+
+  .header-device-button {
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  .header-device-button > span:nth-child(2) {
+    display: none;
+  }
+
+  .header-device-menu {
+    right: -40px;
+    width: min(280px, calc(100vw - 20px));
+  }
+}
+
+/* ========================================
+   EXTRA SMALL MOBILE - 320px
+======================================== */
+
+@media (max-width: 340px) {
+  .header-inner {
+    padding: 8px;
+  }
+
+  .brand-content span {
+    display: none;
+  }
+
+  .brand-content h2 {
+    font-size: 16px;
+  }
+
+  .header-actions {
+    gap: 3px;
+  }
+
+  .header-device-button {
+    padding: 0 5px;
+  }
+
+  .connection-status,
+  .header-leave-button {
+    width: 32px;
+    min-height: 34px;
+  }
+}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { io } from "socket.io-client";
+import "./style/app.css";
 
 import {
   Monitor,
@@ -23,7 +24,6 @@ import UploadZone from "./components/UploadZone";
 import FileList from "./components/FileList";
 
 import { API_URL, SERVER_URL } from "./config";
-import "./App.css";
 
 export default function App() {
   const socketRef = useRef(null);

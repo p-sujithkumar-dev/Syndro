@@ -1,3 +1,4 @@
+import "../style/header.css";
 import {
   Wifi,
   WifiOff,

@@ -1,5 +1,5 @@
 import { useState } from "react";
-
+import "../style/room-panel.css";
 import { Copy, Check, Plus, LogIn, DoorOpen, Loader2 } from "lucide-react";
 
 export default function RoomPanel({ roomId, roomName, onCreate, onJoin }) {
