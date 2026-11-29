@@ -77,6 +77,50 @@ const io = new Server(server, {
 const roomStates = new Map();
 
 // =====================================
+// ROOM CLEANUP TIMERS
+// =====================================
+
+const roomCleanupTimers = new Map();
+
+function cancelRoomCleanup(roomId) {
+    const timer = roomCleanupTimers.get(roomId);
+
+    if (timer) {
+        clearTimeout(timer);
+        roomCleanupTimers.delete(roomId);
+
+        console.log(`Room cleanup cancelled: ${roomId}`);
+    }
+}
+
+function scheduleRoomCleanup(roomId) {
+    cancelRoomCleanup(roomId);
+
+    const state = roomStates.get(roomId);
+
+    if (!state || state.devices.length > 0) return;
+
+    console.log(`Room ${roomId} will be deleted in 10 seconds`);
+
+    const timer = setTimeout(async () => {
+        roomCleanupTimers.delete(roomId);
+
+        const currentState = roomStates.get(roomId);
+
+        // Devices rejoined? Don't delete.
+        if (!currentState || currentState.devices.length > 0) {
+            return;
+        }
+
+        currentState.closing = true;
+
+        await deleteRoomCompletely(roomId);
+    }, 10000);
+
+    roomCleanupTimers.set(roomId, timer);
+}
+
+// =====================================
 // APP SETTINGS
 // =====================================
 
@@ -229,7 +273,10 @@ async function deleteRoomCompletely(roomId) {
         await File.deleteMany({ roomId });
         await Room.deleteOne({ roomId });
 
-        roomStates.delete(roomId);
+        // Delete state only if it is still the same state.
+        if (roomStates.get(roomId) === state) {
+            roomStates.delete(roomId);
+        }
 
         console.log(`Room ${roomId} deleted completely`);
     } catch (error) {
@@ -268,8 +315,8 @@ function removeSocketFromRoom(socket, roomId, intentional = false) {
 
     console.log(`${device.deviceName} left room ${roomId}`);
 
-    if (intentional && state.devices.length === 0) {
-        deleteRoomCompletely(roomId);
+    if (state.devices.length === 0) {
+        scheduleRoomCleanup(roomId);
     }
 }
 
@@ -322,6 +369,9 @@ io.on("connection", (socket) => {
             }
 
             const state = getRoomState(roomId);
+
+            // Cancel pending deletion when a device rejoins
+            cancelRoomCleanup(roomId);
 
             if (state.closing) {
                 socket.emit("room-error", {
